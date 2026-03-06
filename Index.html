@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="PackedUp"/>
+  <title>PackedUp</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,700;9..40,900&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: #eef2f7; }
+    ::-webkit-scrollbar { display: none; }
+    button { font-family: 'DM Sans', sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+const DAYS_CONFIG = [
+{ id:“fri1”, label:“Friday”,          shortLabel:“Fri”, date:“Mar 7”,  plannedHours:5 },
+{ id:“sat”,  label:“Saturday”,        shortLabel:“Sat”, date:“Mar 8”,  plannedHours:6 },
+{ id:“sun”,  label:“Sunday”,          shortLabel:“Sun”, date:“Mar 9”,  plannedHours:0 },
+{ id:“mon”,  label:“Monday”,          shortLabel:“Mon”, date:“Mar 10”, plannedHours:3 },
+{ id:“tue”,  label:“Tuesday”,         shortLabel:“Tue”, date:“Mar 11”, plannedHours:3 },
+{ id:“wed”,  label:“Wednesday”,       shortLabel:“Wed”, date:“Mar 12”, plannedHours:3 },
+{ id:“thu”,  label:“Thursday”,        shortLabel:“Thu”, date:“Mar 13”, plannedHours:0 },
+{ id:“fri2”, label:“Move Day Friday”, shortLabel:“🚛”,  date:“Mar 14”, plannedHours:4 },
+];
+
+const ROOMS_CONFIG = [
+{ id:“under_stairs”,     name:“Under Stairs / Food Storage”, emoji:“🥫”, estimatedBoxes:8 },
+{ id:“basement_kitchen”, name:“Basement Kitchen”,            emoji:“🏚️”, estimatedBoxes:12 },
+{ id:“garage”,           name:“Garage”,                      emoji:“🔧”, estimatedBoxes:15 },
+{ id:“coat_closet”,      name:“Coat Closet”,                 emoji:“🧥”, estimatedBoxes:4 },
+{ id:“office”,           name:“Office”,                      emoji:“💼”, estimatedBoxes:10 },
+{ id:“linen_closet”,     name:“Linen Closet”,                emoji:“🛏️”, estimatedBoxes:4 },
+{ id:“family_room”,      name:“Family Room”,                 emoji:“🛋️”, estimatedBoxes:8 },
+{ id:“kitchen”,          name:“Kitchen”,                     emoji:“🍳”, estimatedBoxes:20 },
+{ id:“master_closet”,    name:“Master Closet”,               emoji:“👗”, estimatedBoxes:10 },
+{ id:“master_bath”,      name:“Master Bathroom”,             emoji:“🚿”, estimatedBoxes:4 },
+{ id:“master_bedroom”,   name:“Master Bedroom”,              emoji:“🌙”, estimatedBoxes:8 },
+{ id:“laundry”,          name:“Laundry Room”,                emoji:“🧺”, estimatedBoxes:3 },
+{ id:“london_room”,      name:“London Room”,                 emoji:“🌸”, estimatedBoxes:6 },
+{ id:“jett_room”,        name:“Jett Room”,                   emoji:“🚀”, estimatedBoxes:6 },
+{ id:“kids_bath”,        name:“Kids Bathroom”,               emoji:“🛁”, estimatedBoxes:3 },
+];
+
+function calcPts(mins, brock) {
+let p = mins < 15 ? 5 : mins < 30 ? 10 : mins < 60 ? 20 : 30;
+if (brock) p += 10;
+return p;
+}
+
+const RAW = [
+{ id:“t1”,  title:“Pack food storage shelves”,       room:“under_stairs”,     day:“fri1”, to:“Both”,    mins:45, brock:false, boxes:4, note:“Non-perishables, canned goods — start here!” },
+{ id:“t2”,  title:“Pack under-stairs misc”,          room:“under_stairs”,     day:“fri1”, to:“Brock”,   mins:30, brock:false, boxes:3, note:”” },
+{ id:“t3”,  title:“Pack basement kitchen dishes”,    room:“basement_kitchen”, day:“fri1”, to:“Both”,    mins:60, brock:false, boxes:6, note:“Appliances, dishes, dry goods” },
+{ id:“t4”,  title:“Pack basement pantry shelves”,    room:“basement_kitchen”, day:“fri1”, to:“Lindsey”, mins:40, brock:false, boxes:4, note:”” },
+{ id:“t5”,  title:“Pack under-bed storage (master)”, room:“master_bedroom”,   day:“fri1”, to:“Both”,    mins:30, brock:false, boxes:2, note:“Bins, seasonal items no one needs” },
+{ id:“t6”,  title:“Pack office bookshelf”,           room:“office”,           day:“fri1”, to:“Both”,    mins:40, brock:false, boxes:4, note:“Books, binders — easy wins!” },
+{ id:“t7”,  title:“Pack printer and cables”,         room:“office”,           day:“sat”,  to:“Brock”,   mins:20, brock:true,  boxes:1, note:“Label all cables” },
+{ id:“t8”,  title:“Pack desk items and supplies”,    room:“office”,           day:“sat”,  to:“Both”,    mins:30, brock:false, boxes:2, note:”” },
+{ id:“t9”,  title:“Pack office closet”,              room:“office”,           day:“sat”,  to:“Lindsey”, mins:35, brock:false, boxes:2, note:”” },
+{ id:“t10”, title:“Remove wall items (office)”,      room:“office”,           day:“sat”,  to:“Brock”,   mins:15, brock:true,  boxes:1, note:”” },
+{ id:“t11”, title:“Pack coats and jackets”,          room:“coat_closet”,      day:“sat”,  to:“Lindsey”, mins:25, brock:false, boxes:2, note:“Keep 1 jacket out per person” },
+{ id:“t12”, title:“Pack coat closet shoes/misc”,     room:“coat_closet”,      day:“sat”,  to:“Lindsey”, mins:20, brock:false, boxes:2, note:”” },
+{ id:“t13”, title:“Pack linens and towels”,          room:“linen_closet”,     day:“sat”,  to:“Lindsey”, mins:30, brock:false, boxes:3, note:“Keep 2 towels out per person” },
+{ id:“t14”, title:“Pack extra bedding”,              room:“linen_closet”,     day:“sat”,  to:“Lindsey”, mins:20, brock:false, boxes:1, note:”” },
+{ id:“t15”, title:“Pack master closet clothes”,      room:“master_closet”,    day:“sat”,  to:“Lindsey”, mins:60, brock:false, boxes:5, note:“Keep 1 week of outfits out!” },
+{ id:“t16”, title:“Pack master closet shoes”,        room:“master_closet”,    day:“sat”,  to:“Lindsey”, mins:30, brock:false, boxes:3, note:”” },
+{ id:“t17”, title:“Pack family room books”,          room:“family_room”,      day:“sat”,  to:“Both”,    mins:30, brock:false, boxes:2, note:”” },
+{ id:“t18”, title:“Pack family room wall decor”,     room:“family_room”,      day:“sat”,  to:“Both”,    mins:25, brock:false, boxes:1, note:”” },
+{ id:“t19”, title:“Dismount TV”,                     room:“family_room”,      day:“sat”,  to:“Brock”,   mins:20, brock:true,  boxes:0, note:”” },
+{ id:“t20”, title:“Remove wall items (bedroom)”,     room:“master_bedroom”,   day:“sat”,  to:“Brock”,   mins:20, brock:true,  boxes:1, note:”” },
+{ id:“t21”, title:“Pack Tupperware and containers”,  room:“kitchen”,          day:“mon”,  to:“Lindsey”, mins:30, brock:false, boxes:2, note:”” },
+{ id:“t22”, title:“Pack utensils and gadgets”,       room:“kitchen”,          day:“mon”,  to:“Lindsey”, mins:25, brock:false, boxes:1, note:”” },
+{ id:“t23”, title:“Pack pantry food”,                room:“kitchen”,          day:“mon”,  to:“Lindsey”, mins:45, brock:false, boxes:4, note:“Keep 3 days of meals accessible” },
+{ id:“t24”, title:“Pack small appliances”,           room:“kitchen”,          day:“mon”,  to:“Both”,    mins:30, brock:false, boxes:2, note:“Toaster, mixer, etc.” },
+{ id:“t25”, title:“Pack master bathroom”,            room:“master_bath”,      day:“mon”,  to:“Lindsey”, mins:35, brock:false, boxes:3, note:“Keep daily toiletries out” },
+{ id:“t26”, title:“Pack master closet shelves/bags”, room:“master_closet”,    day:“mon”,  to:“Lindsey”, mins:30, brock:false, boxes:2, note:”” },
+{ id:“t27”, title:“Pack HomePods and electronics”,   room:“family_room”,      day:“mon”,  to:“Brock”,   mins:30, brock:true,  boxes:1, note:“Wrap cables carefully” },
+{ id:“t28”, title:“Pack blankets and pillows”,       room:“family_room”,      day:“mon”,  to:“Lindsey”, mins:20, brock:false, boxes:2, note:“Keep 1 blanket out per person” },
+{ id:“t29”, title:“Pack dresser drawers (master)”,   room:“master_bedroom”,   day:“tue”,  to:“Lindsey”, mins:40, brock:false, boxes:3, note:“Keep 3 days of clothes out!” },
+{ id:“t30”, title:“Pack plates (use packing paper)”, room:“kitchen”,          day:“tue”,  to:“Both”,    mins:45, brock:false, boxes:3, note:“Fragile — wrap every single one” },
+{ id:“t31”, title:“Pack glassware”,                  room:“kitchen”,          day:“tue”,  to:“Both”,    mins:45, brock:false, boxes:3, note:“Fragile!” },
+{ id:“t32”, title:“Pack cleaning supplies”,          room:“kitchen”,          day:“tue”,  to:“Lindsey”, mins:20, brock:false, boxes:2, note:”” },
+{ id:“t33”, title:“Pack misc kitchen drawers”,       room:“kitchen”,          day:“tue”,  to:“Lindsey”, mins:30, brock:false, boxes:2, note:“Junk drawer etc.” },
+{ id:“t34”, title:“Pack master bath remaining items”,room:“master_bath”,      day:“tue”,  to:“Lindsey”, mins:20, brock:false, boxes:1, note:“Keep daily items out until Wed” },
+{ id:“t35”, title:“Pack remaining family room misc”, room:“family_room”,      day:“tue”,  to:“Lindsey”, mins:20, brock:false, boxes:1, note:”” },
+{ id:“t36”, title:“Pack London room shelves/decor”,  room:“london_room”,      day:“wed”,  to:“Lindsey”, mins:40, brock:false, boxes:3, note:“Books + decor only — NOT clothes” },
+{ id:“t37”, title:“Pack Jett room shelves/decor”,    room:“jett_room”,        day:“wed”,  to:“Lindsey”, mins:35, brock:false, boxes:2, note:“Books + decor only — NOT clothes” },
+{ id:“t38”, title:“Disassemble London crib”,         room:“london_room”,      day:“wed”,  to:“Brock”,   mins:30, brock:true,  boxes:0, note:”” },
+{ id:“t39”, title:“Disassemble Jett crib”,           room:“jett_room”,        day:“wed”,  to:“Brock”,   mins:30, brock:true,  boxes:0, note:”” },
+{ id:“t40”, title:“Pack kids bathroom”,              room:“kids_bath”,        day:“wed”,  to:“Lindsey”, mins:25, brock:false, boxes:2, note:“Keep toothbrushes + soap out” },
+{ id:“t41”, title:“Pack garage shelves”,             room:“garage”,           day:“wed”,  to:“Brock”,   mins:90, brock:true,  boxes:8, note:”” },
+{ id:“t42”, title:“Pack garage tools/hardware”,      room:“garage”,           day:“wed”,  to:“Brock”,   mins:45, brock:true,  boxes:4, note:”” },
+{ id:“t43”, title:“Pack misc garage items”,          room:“garage”,           day:“wed”,  to:“Brock”,   mins:30, brock:false, boxes:3, note:”” },
+{ id:“t44”, title:“Remove headboard”,                room:“master_bedroom”,   day:“wed”,  to:“Brock”,   mins:20, brock:true,  boxes:0, note:”” },
+{ id:“t45”, title:“Wrap dresser (stretch wrap)”,     room:“master_bedroom”,   day:“wed”,  to:“Brock”,   mins:25, brock:true,  boxes:0, note:“Need stretch wrap” },
+{ id:“t46”, title:“Wrap sectional (stretch wrap)”,   room:“family_room”,      day:“wed”,  to:“Brock”,   mins:60, brock:true,  boxes:0, note:“Need stretch wrap” },
+{ id:“t47”, title:“Roll rug”,                        room:“family_room”,      day:“wed”,  to:“Brock”,   mins:20, brock:true,  boxes:0, note:”” },
+{ id:“t48”, title:“Pack laundry supplies”,           room:“laundry”,          day:“wed”,  to:“Lindsey”, mins:15, brock:false, boxes:1, note:”” },
+{ id:“t49”, title:“Pack laundry room misc”,          room:“laundry”,          day:“wed”,  to:“Lindsey”, mins:15, brock:false, boxes:1, note:”” },
+{ id:“t50”, title:“Pack London’s clothes”,           room:“london_room”,      day:“fri2”, to:“Lindsey”, mins:25, brock:false, boxes:2, note:“🚨 Kids wore these all week!”, isLast:true },
+{ id:“t51”, title:“Pack Jett’s clothes”,             room:“jett_room”,        day:“fri2”, to:“Lindsey”, mins:20, brock:false, boxes:2, note:“🚨 Kids wore these all week!”, isLast:true },
+{ id:“t52”, title:“Pack all remaining toys”,         room:“family_room”,      day:“fri2”, to:“Both”,    mins:20, brock:false, boxes:2, note:“🚨 Kids played all week — pack last”, isLast:true },
+{ id:“t53”, title:“Pack fridge and freezer”,         room:“kitchen”,          day:“fri2”, to:“Both”,    mins:30, brock:false, boxes:3, note:“🚨 Do this morning of move day”, isLast:true },
+{ id:“t54”, title:“Pack final kitchen items”,        room:“kitchen”,          day:“fri2”, to:“Both”,    mins:20, brock:false, boxes:2, note:“Coffee maker, last items”, isLast:true },
+{ id:“t55”, title:“Pack overnight bags”,             room:“master_bedroom”,   day:“fri2”, to:“Both”,    mins:20, brock:false, boxes:0, note:“💼 Each person packs their own”, isLast:true },
+{ id:“t56”, title:“Pack medicine cabinet”,           room:“kitchen”,          day:“fri2”, to:“Lindsey”, mins:15, brock:false, boxes:1, note:“🚨 Last day”, isLast:true },
+{ id:“t57”, title:“Final walk-through every room”,   room:“master_bedroom”,   day:“fri2”, to:“Both”,    mins:20, brock:false, boxes:0, note:“Check closets, under beds”, isLast:true },
+];
+
+const SEED_TASKS = RAW.map(t => ({
+id:t.id, title:t.title, room:t.room, day:t.day,
+assignedTo:t.to, estimatedMinutes:t.mins, requiresBrock:t.brock,
+boxEstimate:t.boxes, notes:t.note||””, isLastDayTask:t.isLast||false,
+status:“not_started”, points:calcPts(t.mins,t.brock),
+priority:t.isLast?“critical”:t.brock?“high”:“medium”,
+}));
+
+const BADGES_CONFIG = [
+{ id:“first_box”,    title:“First Box!”,        emoji:“📦”, desc:“Pack your first box”,       cond:(s)=>s.totalBoxes>=1 },
+{ id:“ten_boxes”,    title:“10 Boxes Packed”,   emoji:“🔟”, desc:“Pack 10 boxes total”,       cond:(s)=>s.totalBoxes>=10 },
+{ id:“basement_done”,title:“Basement Boss”,     emoji:“🏚️”, desc:“Basement + storage done”,   cond:(s)=>s.roomsDone.includes(“under_stairs”)&&s.roomsDone.includes(“basement_kitchen”) },
+{ id:“kitchen_done”, title:“Kitchen Conquered”, emoji:“🍳”, desc:“All kitchen tasks done”,    cond:(s)=>s.roomsDone.includes(“kitchen”) },
+{ id:“garage_done”,  title:“Garage Survived”,   emoji:“🔧”, desc:“All garage tasks done”,     cond:(s)=>s.roomsDone.includes(“garage”) },
+{ id:“office_done”,  title:“Office Cleared”,    emoji:“💼”, desc:“Office is packed!”,         cond:(s)=>s.roomsDone.includes(“office”) },
+{ id:“brock_champ”,  title:“Brock’s Champion”,  emoji:“💪”, desc:“All Brock-only tasks done”, cond:(s)=>s.brockDone },
+{ id:“halfway”,      title:“Halfway There!”,    emoji:“⚡”, desc:“50% complete”,              cond:(s)=>s.pct>=50 },
+{ id:“on_track”,     title:“Thursday Ready”,    emoji:“🎯”, desc:“90%+ done before move day”, cond:(s)=>s.pct>=90 },
+{ id:“move_ready”,   title:“Move Day Ready!”,   emoji:“🚛”, desc:“Everything packed!”,        cond:(s)=>s.pct>=100 },
+];
+
+const SUPPLIES_SEED = [
+{ id:“boxes”,         name:“Boxes”,         emoji:“📦”, current:30, target:80, unit:“boxes” },
+{ id:“tape”,          name:“Tape Rolls”,    emoji:“🎁”, current:4,  target:10, unit:“rolls” },
+{ id:“stretch_wrap”,  name:“Stretch Wrap”,  emoji:“🌀”, current:1,  target:3,  unit:“rolls” },
+{ id:“packing_paper”, name:“Packing Paper”, emoji:“📄”, current:1,  target:4,  unit:“packs” },
+{ id:“markers”,       name:“Markers”,       emoji:“✏️”, current:2,  target:4,  unit:“markers” },
+{ id:“trash_bags”,    name:“Trash Bags”,    emoji:“🗑️”, current:10, target:30, unit:“bags” },
+];
+
+const DAY_COLORS = {
+fri1:{ accent:”#7c3aed”, light:”#ede9fe”, focus:“Basement & Storage First 🥫” },
+sat: { accent:”#0369a1”, light:”#e0f2fe”, focus:“Closets, Office & Family Room 📚” },
+sun: { accent:”#64748b”, light:”#f1f5f9”, focus:“Rest day 😴” },
+mon: { accent:”#0891b2”, light:”#cffafe”, focus:“Kitchen Non-Essentials & Master Bath 🍳” },
+tue: { accent:”#0d9488”, light:”#ccfbf1”, focus:“Clothes, Plates & Glassware 🥂” },
+wed: { accent:”#d97706”, light:”#fef3c7”, focus:“Kids Rooms (decor) + Garage + Furniture 🔧” },
+thu: { accent:”#64748b”, light:”#f1f5f9”, focus:“Rest before the big day 😴” },
+fri2:{ accent:”#dc2626”, light:”#fee2e2”, focus:“🚛 MOVE DAY — kids clothes, toys, fridge only!” },
+};
+
+const STATUS_CONFIG = {
+ahead:   { label:“Ahead of Schedule”, color:”#16a34a”, bg:”#dcfce7”, icon:“🚀” },
+on_track:{ label:“On Track”,          color:”#2563eb”, bg:”#dbeafe”, icon:“✅” },
+at_risk: { label:“At Risk”,           color:”#d97706”, bg:”#fef3c7”, icon:“⚠️” },
+behind:  { label:“Behind Schedule”,   color:”#dc2626”, bg:”#fee2e2”, icon:“🔥” },
+};
+
+function schedStatus(rem,cap){
+if(cap<=0) return rem===0?“on_track”:“behind”;
+const r=rem/cap;
+if(r<=0.85) return “ahead”;
+if(r<=1.0)  return “on_track”;
+if(r<=1.1)  return “at_risk”;
+return “behind”;
+}
+
+// localStorage helpers — works fine on a real hosted page
+function load(key,fallback){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):fallback; }catch{ return fallback; } }
+function save(key,val){ try{ localStorage.setItem(key,JSON.stringify(val)); }catch{} }
+
+const PC={Brock:”#7c3aed”,Lindsey:”#db2777”,Both:”#2563eb”};
+
+function PBar({v,c=”#2563eb”,h=8}){return(<div style={{background:”#f1f5f9”,borderRadius:h,height:h}}><div style={{background:c,width:`${Math.min(100,Math.round((v||0)*100))}%`,height:“100%”,borderRadius:h,transition:“width .5s ease”}}/></div>);}
+function H({title}){return <div style={{fontSize:15,fontWeight:900,color:”#0f172a”,marginBottom:10,marginTop:4}}>{title}</div>;}
+function Pill({l,a,on,c=”#2563eb”}){return(<button onClick={on} style={{padding:“7px 13px”,borderRadius:20,border:`2px solid ${a?c:"#e2e8f0"}`,background:a?c:“white”,color:a?“white”:”#475569”,fontWeight:700,fontSize:11,cursor:“pointer”,whiteSpace:“nowrap”,flexShrink:0}}>{l}</button>);}
+function Stat({emoji,val,label,color}){return(<div style={{background:“white”,borderRadius:16,padding:“12px 8px”,textAlign:“center”}}><div style={{fontSize:20}}>{emoji}</div><div style={{fontSize:17,fontWeight:900,color,marginTop:4,lineHeight:1}}>{val}</div><div style={{fontSize:10,color:”#94a3b8”,marginTop:3,fontWeight:600}}>{label}</div></div>);}
+function PersonCard({name,left,total,color}){const d=total-left;return(<div style={{background:“white”,borderRadius:16,padding:“13px 15px”}}><div style={{fontSize:13,fontWeight:800,color}}>{name}</div><div style={{fontSize:22,fontWeight:900,marginTop:4}}>{left}<span style={{fontSize:12,color:”#94a3b8”,fontWeight:500}}> left</span></div><div style={{marginTop:8}}><PBar v={total?d/total:0} c={color} h={6}/></div><div style={{fontSize:10,color:”#94a3b8”,marginTop:4}}>{d}/{total} done</div></div>);}
+
+function TCard({task,toggle,showDay,showRoom,onEdit}){
+const done=task.status===“done”;
+const day=DAYS_CONFIG.find(d=>d.id===task.day);
+const room=ROOMS_CONFIG.find(r=>r.id===task.room);
+const theme=DAY_COLORS[task.day]||{accent:”#64748b”,light:”#f1f5f9”};
+return(
+<div style={{background:“white”,borderRadius:16,padding:“12px 13px”,display:“flex”,alignItems:“flex-start”,gap:11,opacity:done?.6:1,border:task.isLastDayTask?“2px solid #fca5a5”:“1px solid #e8edf3”}}>
+<button onClick={()=>toggle(task.id)} style={{width:28,height:28,borderRadius:8,border:`2.5px solid ${done?"#22c55e":"#cbd5e1"}`,background:done?”#22c55e”:“white”,cursor:“pointer”,display:“flex”,alignItems:“center”,justifyContent:“center”,flexShrink:0,marginTop:1}}>
+{done&&<span style={{color:“white”,fontSize:15,fontWeight:900}}>✓</span>}
+</button>
+<div style={{flex:1,minWidth:0}}>
+<div style={{fontSize:14,fontWeight:700,color:done?”#94a3b8”:”#0f172a”,textDecoration:done?“line-through”:“none”,lineHeight:1.3}}>{task.isLastDayTask&&!done&&“🚨 “}{task.title}</div>
+{task.notes&&!done&&<div style={{fontSize:10,color:”#94a3b8”,marginTop:2,fontStyle:“italic”}}>{task.notes}</div>}
+<div style={{display:“flex”,gap:5,marginTop:5,flexWrap:“wrap”,alignItems:“center”}}>
+<span style={{fontSize:10,fontWeight:800,color:PC[task.assignedTo]||”#64748b”}}>{task.assignedTo}</span>
+<span style={{fontSize:10,color:”#e2e8f0”}}>·</span>
+<span style={{fontSize:10,color:”#94a3b8”}}>⏱{task.estimatedMinutes}m</span>
+<span style={{fontSize:10,color:”#f59e0b”,fontWeight:700}}>+{task.points}pts</span>
+{task.requiresBrock&&<span style={{fontSize:9,background:”#ede9fe”,color:”#6d28d9”,padding:“1px 6px”,borderRadius:20,fontWeight:700}}>Brock only</span>}
+{task.boxEstimate>0&&<span style={{fontSize:9,color:”#94a3b8”}}>📦{task.boxEstimate}</span>}
+{showDay&&day&&<span style={{fontSize:9,background:theme.light,color:theme.accent,padding:“1px 7px”,borderRadius:20,fontWeight:700}}>{day.shortLabel} · {day.date}</span>}
+{showRoom&&room&&<span style={{fontSize:9,color:”#94a3b8”}}>{room.emoji} {room.name}</span>}
+</div>
+</div>
+{onEdit&&<button onClick={onEdit} style={{padding:“3px 8px”,borderRadius:8,border:“1px solid #e2e8f0”,background:”#f8fafc”,fontSize:11,cursor:“pointer”,color:”#64748b”,flexShrink:0}}>Edit</button>}
+</div>
+);
+}
+
+function TaskModal({mode,task,defaults,onSave,onClose}){
+const isAdd=mode===“add”;
+const [f,setF]=useState(isAdd?{title:””,notes:””,assignedTo:defaults?.assignedTo||“Both”,day:defaults?.day||“fri1”,room:defaults?.room||“family_room”,estimatedMinutes:30,requiresBrock:false,boxEstimate:0}:{…task});
+const ok=f.title.trim().length>0;
+return(
+<div style={{position:“fixed”,inset:0,background:“rgba(0,0,0,.55)”,zIndex:300,display:“flex”,alignItems:“flex-end”}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+<div style={{background:“white”,borderRadius:“24px 24px 0 0”,padding:24,width:“100%”,maxHeight:“92vh”,overflowY:“auto”}}>
+<div style={{display:“flex”,justifyContent:“space-between”,alignItems:“center”,marginBottom:18}}>
+<div style={{fontSize:18,fontWeight:900}}>{isAdd?“➕ Add Task”:“✏️ Edit Task”}</div>
+<button onClick={onClose} style={{width:32,height:32,borderRadius:8,border:“1px solid #e2e8f0”,background:”#f8fafc”,cursor:“pointer”,fontSize:16}}>✕</button>
+</div>
+<div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:5}}>Title *</label><input value={f.title||””} onChange={e=>setF(p=>({…p,title:e.target.value}))} placeholder=“e.g. Pack kitchen gadgets” autoFocus={isAdd} style={{width:“100%”,padding:“12px 14px”,borderRadius:12,border:`2px solid ${f.title.trim()?"#2563eb":"#e2e8f0"}`,fontSize:14,outline:“none”}}/></div>
+<div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:5}}>Notes</label><input value={f.notes||””} onChange={e=>setF(p=>({…p,notes:e.target.value}))} placeholder=“Any reminders” style={{width:“100%”,padding:“12px 14px”,borderRadius:12,border:“2px solid #e2e8f0”,fontSize:14,outline:“none”}}/></div>
+<div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:6}}>Who?</label><div style={{display:“flex”,gap:8}}>{[“Brock”,“Lindsey”,“Both”].map(a=>(<button key={a} onClick={()=>setF(p=>({…p,assignedTo:a}))} style={{flex:1,padding:“10px”,borderRadius:12,border:`2px solid ${f.assignedTo===a?PC[a]:"#e2e8f0"}`,background:f.assignedTo===a?PC[a]+“15”:“white”,fontWeight:700,fontSize:13,cursor:“pointer”,color:f.assignedTo===a?PC[a]:”#334155”}}>{a}</button>))}</div></div>
+<div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:6}}>Room</label><select value={f.room} onChange={e=>setF(p=>({…p,room:e.target.value}))} style={{width:“100%”,padding:“12px 14px”,borderRadius:12,border:“2px solid #e2e8f0”,fontSize:14,background:“white”}}>{ROOMS_CONFIG.map(r=><option key={r.id} value={r.id}>{r.emoji} {r.name}</option>)}</select></div>
+<div style={{marginBottom:14}}><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:6}}>Day</label><select value={f.day} onChange={e=>setF(p=>({…p,day:e.target.value}))} style={{width:“100%”,padding:“12px 14px”,borderRadius:12,border:“2px solid #e2e8f0”,fontSize:14,background:“white”}}>{DAYS_CONFIG.filter(d=>d.plannedHours>0).map(d=><option key={d.id} value={d.id}>{d.label} ({d.date})</option>)}</select></div>
+<div style={{display:“grid”,gridTemplateColumns:“1fr 1fr”,gap:12,marginBottom:14}}>
+<div><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:6}}>⏱ Minutes</label><select value={f.estimatedMinutes} onChange={e=>setF(p=>({…p,estimatedMinutes:parseInt(e.target.value)}))} style={{width:“100%”,padding:“11px 12px”,borderRadius:12,border:“2px solid #e2e8f0”,fontSize:14,background:“white”}}>{[10,15,20,25,30,45,60,90,120].map(m=><option key={m} value={m}>{m}m</option>)}</select></div>
+<div><label style={{fontSize:12,fontWeight:700,color:”#64748b”,display:“block”,marginBottom:6}}>📦 Boxes</label><select value={f.boxEstimate||0} onChange={e=>setF(p=>({…p,boxEstimate:parseInt(e.target.value)}))} style={{width:“100%”,padding:“11px 12px”,borderRadius:12,border:“2px solid #e2e8f0”,fontSize:14,background:“white”}}>{[0,1,2,3,4,5,6,8,10,12,15].map(n=><option key={n} value={n}>{n===0?“None”:n+“📦”}</option>)}</select></div>
+</div>
+<div style={{marginBottom:20}}><button onClick={()=>setF(p=>({…p,requiresBrock:!p.requiresBrock}))} style={{width:“100%”,padding:“11px”,borderRadius:12,border:`2px solid ${f.requiresBrock?"#7c3aed":"#e2e8f0"}`,background:f.requiresBrock?”#ede9fe”:“white”,fontWeight:700,fontSize:13,cursor:“pointer”,color:f.requiresBrock?”#7c3aed”:”#475569”,display:“flex”,alignItems:“center”,justifyContent:“center”,gap:8}}>{f.requiresBrock?“✅”:“⬜”} Requires Brock (+10pts)</button></div>
+<div style={{display:“flex”,gap:10}}>
+<button onClick={onClose} style={{flex:1,padding:14,borderRadius:14,border:“2px solid #e2e8f0”,background:“white”,fontWeight:700,fontSize:15,cursor:“pointer”}}>Cancel</button>
+<button onClick={()=>ok&&onSave(f)} style={{flex:2,padding:14,borderRadius:14,border:“none”,background:ok?”#2563eb”:”#94a3b8”,color:“white”,fontWeight:800,fontSize:15,cursor:ok?“pointer”:“not-allowed”}}>{isAdd?“Add Task ✓”:“Save”}</button>
+</div>
+</div>
+</div>
+);
+}
+
+function WeekTimeline({tasks}){
+return(
+<div style={{background:“white”,borderRadius:20,padding:“14px 14px 12px”,marginBottom:14}}>
+<div style={{fontSize:11,fontWeight:800,color:”#94a3b8”,marginBottom:10,letterSpacing:.8,textTransform:“uppercase”}}>Your Moving Week</div>
+<div style={{display:“flex”,gap:5,alignItems:“flex-end”}}>
+{DAYS_CONFIG.map(day=>{
+const dt=tasks.filter(t=>t.day===day.id);
+const dd=dt.filter(t=>t.status===“done”);
+const pct=dt.length?dd.length/dt.length:(day.plannedHours===0?1:0);
+const col=DAY_COLORS[day.id]?.accent||”#94a3b8”;
+const isRest=day.plannedHours===0;
+const allD=dt.length>0&&pct===1;
+return(
+<div key={day.id} style={{flex:1,display:“flex”,flexDirection:“column”,alignItems:“center”}}>
+<div style={{width:“100%”,height:64,background:”#f1f5f9”,borderRadius:“8px 8px 0 0”,position:“relative”,overflow:“hidden”}}>
+{!isRest&&<div style={{position:“absolute”,bottom:0,left:0,right:0,background:allD?”#22c55e”:col,height:`${Math.max(4,pct*100)}%`,transition:“height .5s”,opacity:.9}}/>}
+{isRest&&<div style={{position:“absolute”,inset:0,display:“flex”,alignItems:“center”,justifyContent:“center”,fontSize:16}}>😴</div>}
+{allD&&dt.length>0&&<div style={{position:“absolute”,inset:0,display:“flex”,alignItems:“center”,justifyContent:“center”,fontSize:16}}>✅</div>}
+{!isRest&&!allD&&dt.length>0&&<div style={{position:“absolute”,bottom:3,left:0,right:0,textAlign:“center”,fontSize:9,fontWeight:800,color:“white”,textShadow:“0 1px 3px rgba(0,0,0,.5)”}}>{Math.round(pct*100)}%</div>}
+</div>
+<div style={{width:“100%”,height:3,background:allD?”#22c55e”:col,opacity:allD?1:.3,marginBottom:4}}/>
+<div style={{fontSize:9,fontWeight:800,color:allD?”#16a34a”:”#475569”,textAlign:“center”}}>{day.shortLabel}</div>
+<div style={{fontSize:8,color:”#94a3b8”,marginTop:1}}>{isRest?“rest”:`${dd.length}/${dt.length}`}</div>
+</div>
+);
+})}
+</div>
+</div>
+);
+}
+
+function App(){
+const [view,setView]         = useState(“dashboard”);
+const [tasks,setTasksRaw]    = useState(()=>load(“mv_tasks”,SEED_TASKS));
+const [supplies,setSupRaw]   = useState(()=>load(“mv_supplies”,SUPPLIES_SEED));
+const [roomBoxes,setBoxRaw]  = useState(()=>load(“mv_boxes”,{}));
+const [selDay,setSelDay]     = useState(“fri1”);
+const [selRoom,setSelRoom]   = useState(“under_stairs”);
+const [fp,setFp]             = useState(“All”);
+const [fs,setFs]             = useState(“All”);
+const [fd,setFd]             = useState(“All”);
+const [fr,setFr]             = useState(“All”);
+const [celeb,setCeleb]       = useState(null);
+const [editing,setEditing]   = useState(null);
+const [adding,setAdding]     = useState(null);
+
+const setTasks = useCallback(u=>{ setTasksRaw(p=>{ const n=typeof u===“function”?u(p):u; save(“mv_tasks”,n); return n; }); },[]);
+const setSup   = useCallback(u=>{ setSupRaw(p=>{ const n=typeof u===“function”?u(p):u; save(“mv_supplies”,n); return n; }); },[]);
+const setBoxes = useCallback(u=>{ setBoxRaw(p=>{ const n=typeof u===“function”?u(p):u; save(“mv_boxes”,n); return n; }); },[]);
+
+const done     = tasks.filter(t=>t.status===“done”);
+const pts      = done.reduce((s,t)=>s+t.points,0);
+const boxes    = Object.values(roomBoxes).reduce((a,b)=>a+b,0);
+const pct      = Math.round(done.length/tasks.length*100);
+const roomsDone= ROOMS_CONFIG.filter(r=>{ const rt=tasks.filter(t=>t.room===r.id); return rt.length>0&&rt.every(t=>t.status===“done”); }).map(r=>r.id);
+const brockDone= tasks.filter(t=>t.requiresBrock).every(t=>t.status===“done”);
+const badges   = BADGES_CONFIG.filter(b=>b.cond({totalBoxes:boxes,roomsDone,brockDone,pct}));
+const sched    = schedStatus(tasks.filter(t=>t.status!==“done”).reduce((s,t)=>s+t.estimatedMinutes,0), DAYS_CONFIG.reduce((s,d)=>s+d.plannedHours*60,0));
+const brockL   = tasks.filter(t=>t.status!==“done”&&(t.assignedTo===“Brock”||t.requiresBrock)).length;
+const lindsL   = tasks.filter(t=>t.status!==“done”&&(t.assignedTo===“Lindsey”||t.assignedTo===“Both”)).length;
+const DAY_ORD  = DAYS_CONFIG.map(d=>d.id);
+const upNext   = […tasks].filter(t=>t.status!==“done”).sort((a,b)=>DAY_ORD.indexOf(a.day)-DAY_ORD.indexOf(b.day)).slice(0,6);
+
+const toggle = useCallback(id=>{
+setTasks(prev=>{
+const upd=prev.map(t=>t.id!==id?t:{…t,status:t.status===“done”?“not_started”:“done”});
+const task=prev.find(t=>t.id===id);
+if(task&&task.status!==“done”){ const rt=upd.filter(t=>t.room===task.room); if(rt.every(t=>t.status===“done”)){ const r=ROOMS_CONFIG.find(r=>r.id===task.room); setCeleb(r?.name); setTimeout(()=>setCeleb(null),3500); } }
+return upd;
+});
+},[setTasks]);
+
+const updTask  = (id,u)=>setTasks(p=>p.map(t=>t.id===id?{…t,…u}:t));
+const updSup   = (id,d)=>setSup(p=>p.map(s=>s.id===id?{…s,current:Math.max(0,s.current+d)}:s));
+const updBoxes = (r,d)=>setBoxes(p=>({…p,[r]:Math.max(0,(p[r]||0)+d)}));
+const addTask  = nt=>{ const id=“c_”+Date.now(),mins=nt.estimatedMinutes||30,brock=nt.requiresBrock||false; setTasks(p=>[…p,{…nt,id,estimatedMinutes:mins,requiresBrock:brock,boxEstimate:nt.boxEstimate||0,isLastDayTask:nt.day===“fri2”,status:“not_started”,points:calcPts(mins,brock),priority:brock?“high”:“medium”,notes:nt.notes||””}]); };
+const st=STATUS_CONFIG[sched]||STATUS_CONFIG.on_track;
+
+// Dashboard
+const Dashboard=()=>{
+const brockTotal=tasks.filter(t=>t.assignedTo===“Brock”||t.requiresBrock).length;
+const lindsTotal=tasks.filter(t=>t.assignedTo===“Lindsey”||t.assignedTo===“Both”).length;
+return(<div style={{padding:“14px 14px 0”}}>
+<div style={{background:st.bg,border:`2px solid ${st.color}`,borderRadius:18,padding:“13px 16px”,marginBottom:14,display:“flex”,alignItems:“center”,gap:12}}><span style={{fontSize:30}}>{st.icon}</span><div><div style={{fontSize:16,fontWeight:800,color:st.color}}>{st.label}</div><div style={{fontSize:11,color:”#475569”,marginTop:1}}>Move day: Friday March 14</div></div></div>
+<WeekTimeline tasks={tasks}/>
+<div style={{display:“grid”,gridTemplateColumns:“1fr 1fr 1fr”,gap:9,marginBottom:9}}><Stat emoji="📦" val={boxes} label="Boxes" color="#2563eb"/><Stat emoji=“✅” val={`${done.length}/${tasks.length}`} label=“Tasks” color=”#10b981”/><Stat emoji=“🏠” val={`${roomsDone.length}/${ROOMS_CONFIG.length}`} label=“Rooms” color=”#f59e0b”/></div>
+<div style={{display:“grid”,gridTemplateColumns:“1fr 1fr”,gap:9,marginBottom:14}}><PersonCard name="Brock 💪" left={brockL} total={brockTotal} color="#7c3aed"/><PersonCard name="Lindsey 🌸" left={lindsL} total={lindsTotal} color="#db2777"/></div>
+<H title="🎯 Up Next"/>
+{upNext.length===0?<div style={{background:“white”,borderRadius:16,padding:24,textAlign:“center”}}><div style={{fontSize:36}}>🎉</div><div style={{fontWeight:800,fontSize:16,marginTop:8}}>All packed!</div></div>:<div style={{display:“flex”,flexDirection:“column”,gap:8,marginBottom:14}}>{upNext.map(t=><TCard key={t.id} task={t} toggle={toggle} showDay/>)}</div>}
+{badges.length>0&&<><H title="🎖️ Badges"/><div style={{display:“flex”,gap:8,flexWrap:“wrap”,marginBottom:14}}>{badges.slice(-4).map(b=><div key={b.id} style={{background:“linear-gradient(135deg,#fef9c3,#fde68a)”,border:“1px solid #f59e0b”,borderRadius:12,padding:“7px 12px”,fontSize:12,fontWeight:700,color:”#92400e”}}>{b.emoji} {b.title}</div>)}</div></>}
+</div>);
+};
+
+// Daily
+const DailyView=()=>{
+const day=DAYS_CONFIG.find(d=>d.id===selDay);
+const theme=DAY_COLORS[selDay]||{accent:”#64748b”,light:”#f1f5f9”,focus:””};
+const dt=tasks.filter(t=>t.day===selDay);
+const dd=dt.filter(t=>t.status===“done”);
+const p=dt.length?dd.length/dt.length:0;
+return(<div style={{padding:“14px 14px 0”}}>
+<div style={{display:“flex”,gap:6,overflowX:“auto”,paddingBottom:8,marginBottom:14}}>{DAYS_CONFIG.map(d=>{ const ddt=tasks.filter(t=>t.day===d.id); const alld=ddt.length>0&&ddt.every(t=>t.status===“done”); const acc=DAY_COLORS[d.id]?.accent||”#64748b”; const sel=selDay===d.id; return(<button key={d.id} onClick={()=>setSelDay(d.id)} style={{flexShrink:0,padding:“8px 14px”,borderRadius:12,border:`2px solid ${sel?acc:alld?"#22c55e":"#e2e8f0"}`,background:sel?acc:alld?”#dcfce7”:“white”,color:sel?“white”:”#1e293b”,fontWeight:700,fontSize:12,cursor:“pointer”}}>{alld&&!sel?“✅ “:””}{d.shortLabel}</button>); })}</div>
+<div style={{background:“white”,borderRadius:22,padding:18,marginBottom:14,borderLeft:`5px solid ${theme.accent}`}}>
+<div style={{display:“flex”,justifyContent:“space-between”}}><div><div style={{fontSize:20,fontWeight:900}}>{day.label} <span style={{fontSize:12,color:”#94a3b8”}}>{day.date}</span></div><div style={{fontSize:12,color:theme.accent,fontWeight:700,marginTop:4}}>{theme.focus}</div></div><div style={{fontSize:26,fontWeight:900,color:theme.accent}}>{Math.round(p*100)}%</div></div>
+{day.plannedHours>0&&<div style={{marginTop:14}}><PBar v={p} c={theme.accent} h={10}/><div style={{fontSize:11,color:”#94a3b8”,marginTop:4}}>{dd.length}/{dt.length} tasks done</div></div>}
+</div>
+{day.plannedHours===0?<div style={{background:“white”,borderRadius:18,padding:32,textAlign:“center”}}><div style={{fontSize:48}}>😴</div><div style={{fontWeight:800,fontSize:17,marginTop:10}}>Rest Day</div></div>
+:<div>{[{label:“Together 👫”,tasks:dt.filter(t=>t.assignedTo===“Both”),color:”#2563eb”},{label:“Brock 💪”,tasks:dt.filter(t=>t.assignedTo===“Brock”||t.requiresBrock&&t.assignedTo!==“Both”),color:”#7c3aed”},{label:“Lindsey 🌸”,tasks:dt.filter(t=>t.assignedTo===“Lindsey”),color:”#db2777”}].map(({label,tasks:pt,color})=>pt.length===0?null:(<div key={label} style={{marginBottom:14}}><div style={{fontSize:12,fontWeight:800,color,marginBottom:7}}>{label} — {pt.filter(t=>t.status===“done”).length}/{pt.length} done</div><div style={{display:“flex”,flexDirection:“column”,gap:7}}>{pt.map(t=><TCard key={t.id} task={t} toggle={toggle}/>)}</div></div>))}</div>}
+</div>);
+};
+
+// Rooms
+const RoomsView=()=>{
+const room=ROOMS_CONFIG.find(r=>r.id===selRoom);
+const rt=tasks.filter(t=>t.room===selRoom);
+const rd=rt.filter(t=>t.status===“done”);
+const p=rt.length?Math.round(rd.length/rt.length*100):0;
+const done2=roomsDone.includes(selRoom);
+return(<div style={{padding:“14px 14px 0”}}>
+<div style={{display:“grid”,gridTemplateColumns:“repeat(3,1fr)”,gap:8,marginBottom:14}}>{ROOMS_CONFIG.map(r=>{ const rtt=tasks.filter(t=>t.room===r.id); const rdd=rtt.filter(t=>t.status===“done”); const rp=rtt.length?rdd.length/rtt.length:0; const rd2=roomsDone.includes(r.id); const sel=selRoom===r.id; return(<button key={r.id} onClick={()=>setSelRoom(r.id)} style={{background:sel?”#eff6ff”:rd2?”#f0fdf4”:“white”,border:`2px solid ${sel?"#2563eb":rd2?"#22c55e":"#e2e8f0"}`,borderRadius:14,padding:“10px 6px”,textAlign:“center”,cursor:“pointer”}}><div style={{fontSize:22}}>{r.emoji}</div><div style={{fontSize:9,fontWeight:800,color:”#1e293b”,marginTop:3,lineHeight:1.3}}>{r.name}</div><div style={{margin:“5px 0 2px”}}><div style={{background:”#e2e8f0”,borderRadius:4,height:4}}><div style={{background:rd2?”#22c55e”:”#2563eb”,width:`${rp*100}%`,height:“100%”,borderRadius:4}}/></div></div><div style={{fontSize:8,color:rd2?”#16a34a”:”#94a3b8”,fontWeight:700}}>{rd2?“✅”:rdd.length+”/”+rtt.length}</div></button>); })}</div>
+<div style={{background:“white”,borderRadius:22,padding:18,marginBottom:12}}>
+<div style={{display:“flex”,justifyContent:“space-between”,alignItems:“flex-start”}}><div><span style={{fontSize:28}}>{room?.emoji}</span><div style={{fontSize:20,fontWeight:900,marginTop:4}}>{room?.name}</div>{done2&&<div style={{color:”#16a34a”,fontWeight:800,fontSize:13,marginTop:2}}>✅ Fully Packed!</div>}</div><div style={{fontSize:30,fontWeight:900,color:done2?”#22c55e”:”#2563eb”}}>{p}%</div></div>
+<div style={{marginTop:12}}><PBar v={p/100} c={done2?”#22c55e”:”#2563eb”} h={10}/></div>
+<div style={{display:“flex”,justifyContent:“space-between”,alignItems:“center”,marginTop:14,background:”#f8fafc”,borderRadius:14,padding:“12px 16px”}}>
+<div><div style={{fontSize:13,fontWeight:700}}>📦 Boxes Packed</div><div style={{fontSize:11,color:”#94a3b8”}}>Est. {room?.estimatedBoxes} needed</div></div>
+<div style={{display:“flex”,alignItems:“center”,gap:12}}>
+<button onClick={()=>updBoxes(selRoom,-1)} style={{width:38,height:38,borderRadius:10,border:“2px solid #e2e8f0”,background:“white”,fontSize:22,cursor:“pointer”,lineHeight:1}}>−</button>
+<span style={{fontSize:26,fontWeight:900,minWidth:32,textAlign:“center”}}>{roomBoxes[selRoom]||0}</span>
+<button onClick={()=>updBoxes(selRoom,1)} style={{width:38,height:38,borderRadius:10,border:“2px solid #2563eb”,background:”#2563eb”,color:“white”,fontSize:22,cursor:“pointer”,lineHeight:1}}>+</button>
+</div>
+</div>
+</div>
+<div style={{display:“flex”,flexDirection:“column”,gap:8}}>{rt.length===0?<div style={{color:”#94a3b8”,textAlign:“center”,padding:20,background:“white”,borderRadius:16}}>No tasks</div>:rt.map(t=><TCard key={t.id} task={t} toggle={toggle} showDay/>)}</div>
+</div>);
+};
+
+// Tasks
+const TaskBoard=()=>{
+const fil=tasks.filter(t=>{ if(fp!==“All”&&t.assignedTo!==fp&&!(fp===“Brock”&&t.requiresBrock)) return false; if(fs===“Todo”&&t.status===“done”) return false; if(fs===“Done”&&t.status!==“done”) return false; if(fd!==“All”&&t.day!==fd) return false; if(fr!==“All”&&t.room!==fr) return false; return true; });
+const bd={assignedTo:(fp===“Brock”||fp===“Lindsey”)?fp:“Both”,day:fd!==“All”?fd:“fri1”,room:fr!==“All”?fr:“family_room”};
+return(<div style={{padding:“14px 14px 0”}}>
+<button onClick={()=>setAdding(bd)} style={{width:“100%”,padding:“13px”,borderRadius:16,border:“2px dashed #2563eb”,background:”#eff6ff”,color:”#2563eb”,fontWeight:800,fontSize:15,cursor:“pointer”,marginBottom:14,display:“flex”,alignItems:“center”,justifyContent:“center”,gap:8}}><span style={{fontSize:20}}>＋</span> Add New Task</button>
+<div style={{fontSize:10,fontWeight:800,color:”#94a3b8”,letterSpacing:.6,textTransform:“uppercase”,marginBottom:5}}>Person</div>
+<div style={{display:“flex”,gap:6,overflowX:“auto”,paddingBottom:6,marginBottom:10}}>{[“All”,“Brock”,“Lindsey”,“Both”].map(p=><Pill key={p} l={p} a={fp===p} on={()=>setFp(p)} c=”#7c3aed”/>)}</div>
+<div style={{fontSize:10,fontWeight:800,color:”#94a3b8”,letterSpacing:.6,textTransform:“uppercase”,marginBottom:5}}>Status</div>
+<div style={{display:“flex”,gap:6,marginBottom:10}}>{[“All”,“Todo”,“Done”].map(s=><Pill key={s} l={s} a={fs===s} on={()=>setFs(s)} c=”#2563eb”/>)}</div>
+<div style={{fontSize:10,fontWeight:800,color:”#94a3b8”,letterSpacing:.6,textTransform:“uppercase”,marginBottom:5}}>Day</div>
+<div style={{display:“flex”,gap:6,overflowX:“auto”,paddingBottom:6,marginBottom:10}}><Pill l=“All” a={fd===“All”} on={()=>setFd(“All”)} c=”#64748b”/>{DAYS_CONFIG.map(d=><Pill key={d.id} l={d.shortLabel} a={fd===d.id} on={()=>setFd(d.id)} c={DAY_COLORS[d.id]?.accent||”#64748b”}/>)}</div>
+<div style={{fontSize:10,fontWeight:800,color:”#94a3b8”,letterSpacing:.6,textTransform:“uppercase”,marginBottom:5}}>Room</div>
+<div style={{display:“flex”,gap:6,overflowX:“auto”,paddingBottom:6,marginBottom:10}}><Pill l=“All” a={fr===“All”} on={()=>setFr(“All”)} c=”#10b981”/>{ROOMS_CONFIG.map(r=><Pill key={r.id} l={r.emoji+” “+r.name} a={fr===r.id} on={()=>setFr(r.id)} c=”#10b981”/>)}</div>
+<div style={{fontSize:12,color:”#94a3b8”,marginBottom:10,fontWeight:600}}>{fil.length} tasks</div>
+<div style={{display:“flex”,flexDirection:“column”,gap:8}}>{fil.map(t=><TCard key={t.id} task={t} toggle={toggle} showDay showRoom onEdit={()=>setEditing(t)}/>)}</div>
+</div>);
+};
+
+// Supplies
+const SuppliesView=()=>(<div style={{padding:“14px 14px 0”}}><H title="🛒 Moving Supplies"/><div style={{display:“flex”,flexDirection:“column”,gap:10}}>{supplies.map(s=>{ const p=Math.min(1,s.current/s.target); const low=s.current<s.target*.3; return(<div key={s.id} style={{background:“white”,borderRadius:20,padding:18}}><div style={{display:“flex”,justifyContent:“space-between”,alignItems:“center”}}><div style={{display:“flex”,gap:12,alignItems:“center”}}><span style={{fontSize:28}}>{s.emoji}</span><div><div style={{fontSize:15,fontWeight:700}}>{s.name}</div><div style={{fontSize:11,color:”#94a3b8”}}>Target: {s.target} {s.unit}</div></div></div><div style={{display:“flex”,alignItems:“center”,gap:10}}><button onClick={()=>updSup(s.id,-1)} style={{width:36,height:36,borderRadius:10,border:“2px solid #e2e8f0”,background:“white”,fontSize:18,cursor:“pointer”,lineHeight:1}}>−</button><span style={{fontSize:20,fontWeight:900,minWidth:30,textAlign:“center”}}>{s.current}</span><button onClick={()=>updSup(s.id,1)} style={{width:36,height:36,borderRadius:10,border:“2px solid #2563eb”,background:”#2563eb”,color:“white”,fontSize:18,cursor:“pointer”,lineHeight:1}}>+</button></div></div><div style={{marginTop:12}}><PBar v={p} c={low?”#ef4444”:p>=1?”#22c55e”:”#2563eb”}/></div>{low&&<div style={{marginTop:6,color:”#dc2626”,fontSize:12,fontWeight:700}}>⚠️ Buy more {s.name.toLowerCase()}!</div>}</div>); })}</div></div>);
+
+// Game
+const GameView=()=>{
+const bp=tasks.filter(t=>t.status===“done”&&(t.assignedTo===“Brock”||t.requiresBrock)).reduce((s,t)=>s+t.points,0);
+const lp=tasks.filter(t=>t.status===“done”&&(t.assignedTo===“Lindsey”||t.assignedTo===“Both”)).reduce((s,t)=>s+t.points,0);
+const lead=bp>=lp?“Brock”:“Lindsey”;
+return(<div style={{padding:“14px 14px 0”}}>
+<div style={{background:“linear-gradient(135deg,#1e3a5f,#1d4ed8)”,borderRadius:24,padding:24,color:“white”,textAlign:“center”,marginBottom:14}}><div style={{fontSize:52,fontWeight:900,lineHeight:1}}>{pts}</div><div style={{fontSize:15,opacity:.85,marginTop:4}}>Total Points</div><div style={{fontSize:12,opacity:.7,marginTop:4}}>{pct}% packed · {boxes} boxes</div></div>
+<H title="🏆 Leaderboard"/>
+<div style={{display:“flex”,gap:10,marginBottom:14}}>{[{n:“Brock 💪”,p:bp,c:”#7c3aed”},{n:“Lindsey 🌸”,p:lp,c:”#db2777”}].map(x=>(<div key={x.n} style={{flex:1,background:“white”,borderRadius:18,padding:16,textAlign:“center”,border:`2px solid ${x.n.includes(lead)?x.c:"#e2e8f0"}`}}>{x.n.includes(lead)&&<div style={{fontSize:11,color:x.c,fontWeight:800,marginBottom:4}}>👑 Leading!</div>}<div style={{fontSize:26,fontWeight:900,color:x.c}}>{x.p}</div><div style={{fontSize:13,color:”#64748b”,marginTop:4,fontWeight:600}}>{x.n}</div></div>))}</div>
+<H title="🎖️ Badges"/>
+<div style={{display:“grid”,gridTemplateColumns:“1fr 1fr”,gap:8,marginBottom:14}}>{BADGES_CONFIG.map(b=>{ const e=badges.some(x=>x.id===b.id); return(<div key={b.id} style={{background:e?“linear-gradient(135deg,#fef9c3,#fde68a)”:“white”,border:`2px solid ${e?"#f59e0b":"#e2e8f0"}`,borderRadius:16,padding:“12px 14px”,opacity:e?1:.4}}><div style={{fontSize:26}}>{b.emoji}</div><div style={{fontSize:12,fontWeight:800,marginTop:4}}>{b.title}</div><div style={{fontSize:10,color:”#64748b”,marginTop:2}}>{b.desc}</div>{e&&<div style={{fontSize:10,color:”#d97706”,fontWeight:800,marginTop:4}}>✨ Earned!</div>}</div>); })}</div>
+</div>);
+};
+
+const VIEWS={dashboard:<Dashboard/>,daily:<DailyView/>,rooms:<RoomsView/>,taskboard:<TaskBoard/>,supplies:<SuppliesView/>,game:<GameView/>};
+
+return(
+<div style={{fontFamily:”‘DM Sans’,sans-serif”,background:”#eef2f7”,minHeight:“100vh”,maxWidth:480,margin:“0 auto”,paddingBottom:88}}>
+<div style={{background:“linear-gradient(135deg,#1e3a5f,#1d4ed8)”,padding:“18px 18px 14px”,color:“white”,position:“sticky”,top:0,zIndex:100,boxShadow:“0 6px 28px rgba(29,78,216,.38)”}}>
+<div style={{display:“flex”,justifyContent:“space-between”,alignItems:“center”}}>
+<div><div style={{fontSize:21,fontWeight:900,letterSpacing:-.5}}>📦 PackedUp</div><div style={{fontSize:11,opacity:.7,marginTop:1}}>Brock & Lindsey · Move Mar 14</div></div>
+<div style={{textAlign:“right”}}><div style={{fontSize:22,fontWeight:900}}>{pts}<span style={{fontSize:11,opacity:.8}}> pts</span></div></div>
+</div>
+<div style={{marginTop:12}}>
+<div style={{display:“flex”,justifyContent:“space-between”,marginBottom:5}}><span style={{fontSize:12,opacity:.85,fontWeight:700}}>Overall Progress</span><span style={{fontSize:14,fontWeight:900}}>{pct}%</span></div>
+<div style={{background:“rgba(255,255,255,.18)”,borderRadius:10,height:11,overflow:“hidden”}}><div style={{background:“linear-gradient(90deg,#34d399,#10b981)”,width:`${pct}%`,height:“100%”,borderRadius:10,transition:“width .6s ease”}}/></div>
+<div style={{display:“flex”,justifyContent:“space-between”,marginTop:5}}><span style={{fontSize:10,opacity:.65}}>{done.length}/{tasks.length} tasks</span><span style={{fontSize:10,opacity:.65}}>{boxes} boxes</span><span style={{fontSize:10,opacity:.65}}>{roomsDone.length}/{ROOMS_CONFIG.length} rooms</span></div>
+</div>
+</div>
+{celeb&&<div style={{background:“linear-gradient(135deg,#f59e0b,#ef4444)”,color:“white”,padding:“14px 20px”,textAlign:“center”,fontSize:15,fontWeight:800}}>🎉 {celeb} is packed!</div>}
+{VIEWS[view]}
+{editing&&<TaskModal mode=“edit” task={editing} onSave={u=>{updTask(editing.id,u);setEditing(null);}} onClose={()=>setEditing(null)}/>}
+{adding&&<TaskModal mode=“add” defaults={adding} onSave={u=>{addTask(u);setAdding(null);}} onClose={()=>setAdding(null)}/>}
+<nav style={{position:“fixed”,bottom:0,left:“50%”,transform:“translateX(-50%)”,width:“100%”,maxWidth:480,background:“white”,borderTop:“1px solid #e2e8f0”,display:“flex”,zIndex:200,boxShadow:“0 -4px 20px rgba(0,0,0,.1)”}}>
+{[{id:“dashboard”,icon:“🏠”,l:“Home”},{id:“daily”,icon:“📅”,l:“Daily”},{id:“rooms”,icon:“🚪”,l:“Rooms”},{id:“taskboard”,icon:“✅”,l:“Tasks”},{id:“supplies”,icon:“🛒”,l:“Supplies”},{id:“game”,icon:“🏆”,l:“Rewards”}].map(v=>(<button key={v.id} onClick={()=>setView(v.id)} style={{flex:1,padding:“9px 2px 6px”,border:“none”,background:“none”,cursor:“pointer”,display:“flex”,flexDirection:“column”,alignItems:“center”,gap:2}}><span style={{fontSize:19}}>{v.icon}</span><span style={{fontSize:9,fontWeight:700,color:view===v.id?”#1d4ed8”:”#94a3b8”}}>{v.l}</span>{view===v.id&&<div style={{width:18,height:2.5,background:”#1d4ed8”,borderRadius:2}}/>}</button>))}
+</nav>
+</div>
+);
+}
+
+ReactDOM.createRoot(document.getElementById(“root”)).render(<App/>);
+</script>
+
+</body>
+</html>
